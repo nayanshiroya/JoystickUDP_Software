@@ -52,6 +52,9 @@ class JoystickUDPApp:
         self.debug_window = None
         self.video_frame = None
         
+        # Joystick logging control
+        self.joystick_log_counter = 0
+        
         self.setup_ui()
         
         # Start GUI update loop
@@ -153,6 +156,7 @@ class JoystickUDPApp:
         self.log_text.pack(pady=5, padx=10, fill=BOTH, expand=True)
         
         self.log("Application started. Configure settings and connect devices.")
+        self.log("CONSOLE LOGGING: Joystick data will be printed to terminal/console")
     
     def update_gui(self):
         """Periodically update GUI from queues (thread-safe)"""
@@ -214,6 +218,18 @@ class JoystickUDPApp:
             self.usb_status.config(text=f"Status: Connected - {self.joystick.get_name()}", fg='#44ff44')
             self.log(f"Joystick connected: {self.joystick.get_name()}")
             
+            # Console message
+            print("\n" + "="*60)
+            print("JOYSTICK CONNECTED")
+            print("="*60)
+            print(f"Device: {self.joystick.get_name()}")
+            print(f"Axes: {self.joystick.get_numaxes()}")
+            print(f"Buttons: {self.joystick.get_numbuttons()}")
+            print(f"Hats: {self.joystick.get_numhats()}")
+            print("="*60)
+            print("Joystick data will be printed below...")
+            print("="*60 + "\n")
+            
             # Start joystick reading thread
             self.joystick_thread = threading.Thread(target=self.read_joystick, daemon=True)
             self.joystick_thread.start()
@@ -227,6 +243,11 @@ class JoystickUDPApp:
             self.usb_button.config(text="Connect USB Joystick", bg='#4CAF50')
             self.usb_status.config(text="Status: Disconnected", fg='#ff4444')
             self.log("Joystick disconnected")
+            
+            # Console message
+            print("\n" + "="*60)
+            print("JOYSTICK DISCONNECTED")
+            print("="*60 + "\n")
     
     def toggle_ethernet(self):
         """Connect/disconnect ethernet (UDP)"""
@@ -252,6 +273,14 @@ class JoystickUDPApp:
                 self.log(f"Ethernet connected. Listening on port {self.udp_receive_port}")
                 self.log(f"Sending to {self.udp_send_ip}:{self.udp_send_port}")
                 
+                # Console message
+                print("\n" + "="*60)
+                print("ETHERNET (UDP) CONNECTED")
+                print("="*60)
+                print(f"SENDING to: {self.udp_send_ip}:{self.udp_send_port}")
+                print(f"RECEIVING on: 0.0.0.0:{self.udp_receive_port}")
+                print("="*60 + "\n")
+                
                 # Start receive thread
                 self.receive_thread = threading.Thread(target=self.receive_udp, daemon=True)
                 self.receive_thread.start()
@@ -270,6 +299,11 @@ class JoystickUDPApp:
             self.eth_button.config(text="Connect Ethernet (UDP)", bg='#2196F3')
             self.eth_status.config(text="Status: Disconnected", fg='#ff4444')
             self.log("Ethernet disconnected")
+            
+            # Console message
+            print("\n" + "="*60)
+            print("ETHERNET DISCONNECTED")
+            print("="*60 + "\n")
     
     def read_joystick(self):
         """Read joystick data and send via UDP"""
@@ -301,11 +335,22 @@ class JoystickUDPApp:
                     json_data = json.dumps(joystick_data)
                     self.send_socket.sendto(json_data.encode(), 
                                            (self.udp_send_ip, self.udp_send_port))
+                    
+                    # CONSOLE LOGGING - Print every 10th packet (to avoid spam)
+                    self.joystick_log_counter += 1
+                    if self.joystick_log_counter % 10 == 0:
+                        print(f"[{time.strftime('%H:%M:%S')}] SENT JOYSTICK DATA → {self.udp_send_ip}:{self.udp_send_port}")
+                        print(f"  Axes: {joystick_data['axes']}")
+                        print(f"  Buttons: {joystick_data['buttons']}")
+                        print(f"  Hats: {joystick_data['hats']}")
+                        print(f"  Packet size: {len(json_data)} bytes")
+                        print()
                 
                 time.sleep(0.02)  # 50Hz update rate
                 
             except Exception as e:
                 self.log(f"ERROR reading joystick: {str(e)}")
+                print(f"✗ ERROR reading joystick: {str(e)}")
                 time.sleep(0.1)
     
     def receive_udp(self):
@@ -358,6 +403,15 @@ class JoystickUDPApp:
                             except queue.Full:
                                 pass
                     
+                    # Console logging for received data
+                    print(f"[{time.strftime('%H:%M:%S')}] RECEIVED DATA ← {addr[0]}:{addr[1]} | Size: {len(data)} bytes")
+                    try:
+                        decoded = data.decode('utf-8')
+                        print(f"  Content: {decoded[:100]}")  # Print first 100 chars
+                    except:
+                        print(f"  Content: [Binary data]")
+                    print()
+                    
                     self.log(f"Received {len(data)} bytes from {addr[0]}:{addr[1]}")
                     
             except socket.timeout:
@@ -385,7 +439,7 @@ class JoystickUDPApp:
                 black_frame = np.zeros((480, 640, 3), dtype=np.uint8)
                 cv2.putText(black_frame, "Waiting for video data...", (150, 240),
                            cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 255, 0), 2)
-                cv2.putText(black_frame, "Make sure test sender is running", (100, 280),
+                cv2.putText(black_frame, "Make sure webcam sender is running", (100, 280),
                            cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 1)
                 cv2.imshow('Video Screen', black_frame)
                 self.log("✓ Frame displayed")
@@ -398,16 +452,17 @@ class JoystickUDPApp:
                 self.video_button.config(text="Disable Video Screen", bg='#f44336')
                 self.log("✓✓✓ Video screen opened successfully!")
                 self.log("Look for a window titled 'Video Screen'")
-                self.log("It might be behind other windows - try Alt+Tab")
+                
+                # Console message
+                print("\n" + "="*60)
+                print("VIDEO SCREEN ENABLED")
+                print("="*60 + "\n")
                 
             except Exception as e:
                 self.log(f"✗✗✗ ERROR creating video window: {str(e)}")
-                self.log(f"Error type: {type(e).__name__}")
-                import traceback
-                error_details = traceback.format_exc()
-                self.log(f"Full error:\n{error_details}")
+                print(f"✗ ERROR creating video window: {str(e)}")
                 messagebox.showerror("Video Screen Error", 
-                                   f"Could not create video window:\n{str(e)}\n\nCheck Activity Log for details.")
+                                   f"Could not create video window:\n{str(e)}")
                 self.video_screen_enabled = False
                 self.video_window = None
         else:
@@ -416,6 +471,9 @@ class JoystickUDPApp:
             try:
                 cv2.destroyWindow('Video Screen')
                 self.log("Video screen closed")
+                print("\n" + "="*60)
+                print("VIDEO SCREEN DISABLED")
+                print("="*60 + "\n")
             except Exception as e:
                 self.log(f"Error closing video window: {str(e)}")
             self.video_button.config(text="Enable Video Screen", bg='#FF9800')
@@ -427,6 +485,11 @@ class JoystickUDPApp:
             self.debug_screen_enabled = True
             self.debug_button.config(text="Disable Debug Screen", bg='#f44336')
             self.log("Debug screen enabled")
+            
+            # Console message
+            print("\n" + "="*60)
+            print("DEBUG SCREEN ENABLED")
+            print("="*60 + "\n")
         else:
             self.debug_screen_enabled = False
             if self.debug_window:
@@ -434,6 +497,11 @@ class JoystickUDPApp:
                 self.debug_window = None
             self.debug_button.config(text="Enable Debug Screen", bg='#9C27B0')
             self.log("Debug screen disabled")
+            
+            # Console message
+            print("\n" + "="*60)
+            print("DEBUG SCREEN DISABLED")
+            print("="*60 + "\n")
     
     def create_debug_window(self):
         """Create debug window"""
@@ -479,9 +547,22 @@ class JoystickUDPApp:
         # Small delay to let threads finish
         time.sleep(0.2)
         
+        print("\n" + "="*60)
+        print("APPLICATION CLOSED")
+        print("="*60 + "\n")
+        
         self.root.destroy()
 
 if __name__ == "__main__":
+    print("\n" + "="*60)
+    print("JOYSTICK TO UDP CONVERTER")
+    print("="*60)
+    print("This console will show:")
+    print("  ✓ Joystick data being SENT (outgoing)")
+    print("  ✓ UDP data being RECEIVED (incoming)")
+    print("  ✓ Connection status changes")
+    print("="*60 + "\n")
+    
     root = Tk()
     app = JoystickUDPApp(root)
     root.protocol("WM_DELETE_WINDOW", app.on_closing)

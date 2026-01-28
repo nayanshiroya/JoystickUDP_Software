@@ -2,135 +2,216 @@ import socket
 import time
 import cv2
 import numpy as np
+import sys
 
 """
-TEST UDP SENDER
-This program simulates sending video and debug data to your main application
-Use this to test if your application is receiving data correctly
+WEBCAM UDP SENDER
+This program captures video from your PC's webcam and sends it via UDP
+Use this to test real camera video with your main application
 """
 
 # Configuration
-SEND_IP = "127.0.0.1"  # localhost for testing
+SEND_IP = "127.0.0.1"  # localhost for testing (change to your robot's IP for real use)
 VIDEO_PORT = 5001      # Port your main app is listening on
-DEBUG_PORT = 5001      # Same port, different data format
+FPS = 30               # Frames per second
+JPEG_QUALITY = 80      # JPEG compression quality (1-100, higher = better quality)
 
-def send_test_video():
-    """Send test video frames"""
+def list_cameras():
+    """List available cameras"""
+    print("\n" + "="*60)
+    print("DETECTING CAMERAS...")
+    print("="*60)
+    
+    available_cameras = []
+    for i in range(10):  # Check first 10 camera indices
+        cap = cv2.VideoCapture(i)
+        if cap.isOpened():
+            ret, frame = cap.read()
+            if ret:
+                available_cameras.append(i)
+                print(f"✓ Camera {i} found - Resolution: {int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))}x{int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))}")
+            cap.release()
+    
+    if not available_cameras:
+        print("✗ No cameras found!")
+        return None
+    
+    print("="*60)
+    return available_cameras
+
+def send_webcam_video(camera_index=0):
+    """Send webcam video via UDP"""
+    
+    # Create socket
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     
-    print(f"Sending test video to {SEND_IP}:{VIDEO_PORT}")
-    print("Press Ctrl+C to stop")
+    # Open webcam
+    print(f"\nOpening camera {camera_index}...")
+    cap = cv2.VideoCapture(camera_index)
+    
+    if not cap.isOpened():
+        print(f"✗ ERROR: Could not open camera {camera_index}")
+        return
+    
+    # Set camera properties
+    cap.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
+    cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
+    cap.set(cv2.CAP_PROP_FPS, FPS)
+    
+    actual_width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
+    actual_height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+    
+    print("="*60)
+    print("WEBCAM UDP SENDER - STARTED")
+    print("="*60)
+    print(f"Camera: {camera_index}")
+    print(f"Resolution: {actual_width}x{actual_height}")
+    print(f"Target FPS: {FPS}")
+    print(f"JPEG Quality: {JPEG_QUALITY}")
+    print(f"Sending to: {SEND_IP}:{VIDEO_PORT}")
+    print("="*60)
+    print("Press 'q' to quit")
+    print("Press 's' to show preview window")
+    print("="*60 + "\n")
     
     frame_count = 0
+    show_preview = False
+    start_time = time.time()
+    last_fps_time = start_time
+    fps_counter = 0
+    current_fps = 0
     
     try:
         while True:
-            # Create a test frame (colorful pattern)
-            frame = np.zeros((480, 640, 3), dtype=np.uint8)
+            # Capture frame
+            ret, frame = cap.read()
             
-            # Create animated pattern
-            offset = frame_count % 255
-            frame[:, :, 0] = (np.arange(640) + offset) % 255  # Blue channel
-            frame[:, :, 1] = (np.arange(480).reshape(-1, 1) + offset) % 255  # Green channel
-            frame[:, :, 2] = ((np.arange(640) + np.arange(480).reshape(-1, 1)) + offset) % 255  # Red channel
+            if not ret:
+                print("✗ Failed to grab frame")
+                break
             
-            # Add text
-            cv2.putText(frame, f"Test Frame {frame_count}", (50, 50), 
-                       cv2.FONT_HERSHEY_SIMPLEX, 1, (255, 255, 255), 2)
-            cv2.putText(frame, f"Time: {time.strftime('%H:%M:%S')}", (50, 100), 
+            # Add overlay information
+            overlay_frame = frame.copy()
+            cv2.putText(overlay_frame, f"Frame: {frame_count}", (10, 30),
+                       cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 0), 2)
+            cv2.putText(overlay_frame, f"FPS: {current_fps:.1f}", (10, 60),
+                       cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 0), 2)
+            cv2.putText(overlay_frame, f"Time: {time.strftime('%H:%M:%S')}", (10, 90),
                        cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255, 255, 0), 2)
+            cv2.putText(overlay_frame, f"Camera {camera_index}", (10, 120),
+                       cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255, 255, 255), 2)
             
             # Encode frame as JPEG
-            _, buffer = cv2.imencode('.jpg', frame, [cv2.IMWRITE_JPEG_QUALITY, 80])
+            encode_param = [cv2.IMWRITE_JPEG_QUALITY, JPEG_QUALITY]
+            _, buffer = cv2.imencode('.jpg', overlay_frame, encode_param)
             
-            # Add video marker
+            # Add video marker (same format as test sender)
             video_data = b'VID:' + buffer.tobytes()
             
-            # Send video packet
+            # Send UDP packet
             sock.sendto(video_data, (SEND_IP, VIDEO_PORT))
             
-            print(f"Sent frame {frame_count} ({len(video_data)} bytes)")
+            # Calculate FPS
+            fps_counter += 1
+            current_time = time.time()
+            if current_time - last_fps_time >= 1.0:
+                current_fps = fps_counter / (current_time - last_fps_time)
+                fps_counter = 0
+                last_fps_time = current_time
+            
+            # Print status every 30 frames
+            if frame_count % 30 == 0:
+                elapsed = time.time() - start_time
+                print(f"[{time.strftime('%H:%M:%S')}] Frame {frame_count:5d} | "
+                      f"Size: {len(video_data):6d} bytes | "
+                      f"FPS: {current_fps:5.1f} | "
+                      f"Runtime: {elapsed:.1f}s")
+            
+            # Show preview if enabled
+            if show_preview:
+                cv2.imshow('Webcam Preview (Press Q to close)', overlay_frame)
+            
+            # Handle keyboard input
+            key = cv2.waitKey(1) & 0xFF
+            if key == ord('q'):
+                print("\n✓ Quit requested")
+                break
+            elif key == ord('s'):
+                show_preview = not show_preview
+                if show_preview:
+                    print("\n✓ Preview window enabled")
+                    cv2.namedWindow('Webcam Preview (Press Q to close)', cv2.WINDOW_NORMAL)
+                else:
+                    print("\n✓ Preview window disabled")
+                    cv2.destroyAllWindows()
             
             frame_count += 1
-            time.sleep(0.033)  # ~30 FPS
+            
+            # Control frame rate
+            time.sleep(1.0 / FPS)
             
     except KeyboardInterrupt:
-        print("\nStopped sending video")
+        print("\n\n✓ Stopped by user (Ctrl+C)")
+    except Exception as e:
+        print(f"\n✗ ERROR: {str(e)}")
     finally:
+        # Cleanup
+        print("\n" + "="*60)
+        print("SHUTTING DOWN...")
+        print("="*60)
+        elapsed = time.time() - start_time
+        print(f"Total frames sent: {frame_count}")
+        print(f"Total runtime: {elapsed:.1f} seconds")
+        if elapsed > 0:
+            print(f"Average FPS: {frame_count/elapsed:.1f}")
+        print("="*60)
+        
+        cap.release()
+        cv2.destroyAllWindows()
         sock.close()
+        print("✓ Cleanup complete")
 
-def send_test_debug_data():
-    """Send test debug messages"""
-    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+def main():
+    """Main function"""
+    print("\n" + "="*60)
+    print("WEBCAM UDP SENDER")
+    print("="*60)
     
-    print(f"Sending test debug data to {SEND_IP}:{DEBUG_PORT}")
-    print("Press Ctrl+C to stop")
+    # List available cameras
+    cameras = list_cameras()
     
-    message_count = 0
+    if cameras is None or len(cameras) == 0:
+        print("\n✗ No cameras detected!")
+        print("\nTroubleshooting:")
+        print("1. Make sure your webcam is connected")
+        print("2. Check if other applications are using the camera")
+        print("3. Try unplugging and replugging your webcam")
+        print("4. Restart your computer")
+        return
     
-    try:
-        while True:
-            # Create test debug message
-            messages = [
-                f"Debug message #{message_count}",
-                f"Temperature: {20 + (message_count % 15)}°C",
-                f"Pressure: {1013 + (message_count % 50)} hPa",
-                f"Status: System operational",
-                f"Uptime: {message_count * 2} seconds"
-            ]
-            
-            for msg in messages:
-                sock.sendto(msg.encode('utf-8'), (SEND_IP, DEBUG_PORT))
-                print(f"Sent: {msg}")
-                time.sleep(0.5)
-            
-            message_count += 1
-            time.sleep(2)
-            
-    except KeyboardInterrupt:
-        print("\nStopped sending debug data")
-    finally:
-        sock.close()
-
-def send_combined_test():
-    """Send both video and debug data"""
-    import threading
+    # Select camera
+    if len(cameras) == 1:
+        camera_index = cameras[0]
+        print(f"\n✓ Using camera {camera_index}")
+    else:
+        print(f"\nMultiple cameras found: {cameras}")
+        try:
+            camera_index = int(input("Enter camera index to use: ").strip())
+            if camera_index not in cameras:
+                print(f"✗ Invalid camera index. Using camera {cameras[0]}")
+                camera_index = cameras[0]
+        except:
+            camera_index = cameras[0]
+            print(f"✗ Invalid input. Using camera {camera_index}")
     
-    print("=" * 60)
-    print("COMBINED TEST SENDER")
-    print("=" * 60)
-    print(f"Target IP: {SEND_IP}")
-    print(f"Target Port: {VIDEO_PORT}")
-    print("This will send both video frames and debug messages")
-    print("Press Ctrl+C to stop")
-    print("=" * 60)
-    
-    # Start video thread
-    video_thread = threading.Thread(target=send_test_video, daemon=True)
-    video_thread.start()
-    
-    # Small delay
-    time.sleep(1)
-    
-    # Run debug in main thread
-    send_test_debug_data()
+    # Start sending
+    send_webcam_video(camera_index)
 
 if __name__ == "__main__":
-    print("UDP Test Sender")
-    print("=" * 60)
-    print("Choose test mode:")
-    print("1. Send test video only")
-    print("2. Send debug data only")
-    print("3. Send both (combined)")
-    print("=" * 60)
-    
-    choice = input("Enter choice (1-3): ").strip()
-    
-    if choice == "1":
-        send_test_video()
-    elif choice == "2":
-        send_test_debug_data()
-    elif choice == "3":
-        send_combined_test()
-    else:
-        print("Invalid choice!")
+    try:
+        main()
+    except Exception as e:
+        print(f"\n✗ FATAL ERROR: {str(e)}")
+        import traceback
+        traceback.print_exc()
+        input("\nPress Enter to exit...")
