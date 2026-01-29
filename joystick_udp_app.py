@@ -65,14 +65,47 @@ class JoystickUDPApp:
         self.update_gui()
         
     def setup_ui(self):
-        """Setup UI"""
+        """Setup UI with global scrolling"""
+        # Set minimum window size
+        self.root.minsize(500, 400)
+        
+        # Configure root grid
+        self.root.rowconfigure(0, weight=1)
+        self.root.columnconfigure(0, weight=1)
+        
+        # Main container with canvas and scrollbar
+        main_container = Frame(self.root, bg='#2b2b2b')
+        main_container.grid(row=0, column=0, sticky="nsew")
+        main_container.rowconfigure(0, weight=1)
+        main_container.columnconfigure(0, weight=1)
+        
+        # Canvas
+        self.canvas = Canvas(main_container, bg='#2b2b2b', highlightthickness=0)
+        self.canvas.grid(row=0, column=0, sticky="nsew")
+        
+        # Scrollbar
+        scrollbar = Scrollbar(main_container, orient="vertical", command=self.canvas.yview)
+        scrollbar.grid(row=0, column=1, sticky="ns")
+        self.canvas.configure(yscrollcommand=scrollbar.set)
+        
+        # Scrollable frame (holds all content)
+        self.scrollable_frame = Frame(self.canvas, bg='#2b2b2b')
+        self.canvas_frame_id = self.canvas.create_window((0, 0), window=self.scrollable_frame, anchor="nw")
+        
+        # Bindings for scrolling
+        self.scrollable_frame.bind("<Configure>", lambda e: self.canvas.configure(scrollregion=self.canvas.bbox("all")))
+        self.canvas.bind("<Configure>", self._on_canvas_configure)
+        self.canvas.bind_all("<MouseWheel>", self._on_mousewheel)
+        
+        # --- Content (Parent is self.scrollable_frame) ---
+        
         # Title
-        title = Label(self.root, text="Joystick + Camera Control", 
+        title = Label(self.scrollable_frame, text="Joystick + Camera Control", 
                      font=("Arial", 18, "bold"), bg='#2b2b2b', fg='white')
         title.pack(pady=5)
         
         # Control Mode
-        mode_frame = Frame(self.root, bg='#3b3b3b', relief=RAISED, bd=2)
+        mode_frame = Frame(self.scrollable_frame, bg='#3b3b3b', relief=RAISED, bd=2)
         mode_frame.pack(pady=2, padx=10, fill=X)
         
         Label(mode_frame, text="Input Control", font=("Arial", 12, "bold"), 
@@ -81,7 +114,7 @@ class JoystickUDPApp:
         btn_row1 = Frame(mode_frame, bg='#3b3b3b')
         btn_row1.pack(pady=2)
         
-        self.usb_button = Button(btn_row1, text="Joystick (Priority)", 
+        self.usb_button = Button(btn_row1, text="Joystick", 
                                  command=self.toggle_joystick,
                                  bg='#4CAF50', fg='white', font=("Arial", 10),
                                  width=18, height=2)
@@ -91,10 +124,8 @@ class JoystickUDPApp:
                                bg='#3b3b3b', fg='#ff4444', font=("Arial", 9))
         self.usb_status.pack(side=LEFT, padx=5)
         
-
-
         # Network
-        conn_frame = Frame(self.root, bg='#3b3b3b', relief=RAISED, bd=2)
+        conn_frame = Frame(self.scrollable_frame, bg='#3b3b3b', relief=RAISED, bd=2)
         conn_frame.pack(pady=2, padx=10, fill=X)
         
         Label(conn_frame, text="Network", font=("Arial", 12, "bold"),
@@ -111,7 +142,7 @@ class JoystickUDPApp:
         self.eth_status.pack()
         
         # Settings
-        settings_frame = Frame(self.root, bg='#3b3b3b', relief=RAISED, bd=2)
+        settings_frame = Frame(self.scrollable_frame, bg='#3b3b3b', relief=RAISED, bd=2)
         settings_frame.pack(pady=5, padx=20, fill=X)
         
         Label(settings_frame, text="Network Settings", font=("Arial", 11, "bold"),
@@ -136,7 +167,7 @@ class JoystickUDPApp:
         self.recv_port_entry.pack(side=LEFT, padx=3)
         
         # Display
-        display_frame = Frame(self.root, bg='#3b3b3b', relief=RAISED, bd=2)
+        display_frame = Frame(self.scrollable_frame, bg='#3b3b3b', relief=RAISED, bd=2)
         display_frame.pack(pady=5, padx=20, fill=X)
         
         Label(display_frame, text="Display", font=("Arial", 11, "bold"),
@@ -158,7 +189,7 @@ class JoystickUDPApp:
         self.debug_button.pack(side=LEFT, padx=3)
         
         # Log
-        status_frame = Frame(self.root, bg='#3b3b3b', relief=RAISED, bd=2)
+        status_frame = Frame(self.scrollable_frame, bg='#3b3b3b', relief=RAISED, bd=2)
         status_frame.pack(pady=5, padx=20, fill=BOTH, expand=True)
         
         Label(status_frame, text="Activity Log", font=("Arial", 11, "bold"),
@@ -170,11 +201,16 @@ class JoystickUDPApp:
         self.log_text.pack(pady=3, padx=10, fill=BOTH, expand=True)
         
         self.log("✓ Ready! Connect joystick and ethernet")
+
+    def _on_canvas_configure(self, event):
+        """Handle canvas resize"""
+        self.canvas.itemconfig(self.canvas_frame_id, width=event.width)
+    
+    def _on_mousewheel(self, event):
+        """Handle mousewheel scrolling"""
+        self.canvas.yview_scroll(int(-1*(event.delta/120)), "units")
         
-        # Sending Data Panel
-        
-        # Sending Data Panel
-        self.setup_sending_data_panel()
+
     
     def update_gui(self):
         """Update GUI from queues"""
@@ -217,113 +253,7 @@ class JoystickUDPApp:
     
 
 
-    def setup_sending_data_panel(self):
-        """Setup panel to show data being sent"""
-        send_frame = Frame(self.root, bg='#2d4a2d', relief=RAISED, bd=2)
-        send_frame.pack(pady=2, padx=10, fill=X)
-        
-        Label(send_frame, text="📤 Sending Data (Live)", font=("Arial", 11, "bold"),
-              bg='#2d4a2d', fg='#7fff7f').pack(pady=3)
-        
-        # Axes display
-        axes_frame = Frame(send_frame, bg='#2d4a2d')
-        axes_frame.pack(pady=2, fill=X)
-        
-        Label(axes_frame, text="Axes:", font=("Arial", 9), 
-              bg='#2d4a2d', fg='#aaffaa').pack(side=LEFT, padx=5)
-        
-        self.axes_labels = []
-        axes_names = ["X", "Y", "RX", "RY", "LT", "RT"]
-        for i, name in enumerate(axes_names):
-            lbl = Label(axes_frame, text=f"{name}:0.0", font=("Courier", 9),
-                       bg='#1a2a1a', fg='#00ff00', width=8)
-            lbl.pack(side=LEFT, padx=2)
-            self.axes_labels.append(lbl)
-        
-        # Buttons display
-        btn_frame = Frame(send_frame, bg='#2d4a2d')
-        btn_frame.pack(pady=2, fill=X)
-        
-        Label(btn_frame, text="Buttons:", font=("Arial", 9), 
-              bg='#2d4a2d', fg='#aaffaa').pack(side=LEFT, padx=5)
-        
-        self.button_labels = []
-        for i in range(12):
-            lbl = Label(btn_frame, text=f"{i}", font=("Courier", 8),
-                       bg='#333', fg='#888', width=2, relief=RAISED)
-            lbl.pack(side=LEFT, padx=1)
-            self.button_labels.append(lbl)
-        
-        # Hats/D-pad display
-        hat_frame = Frame(send_frame, bg='#2d4a2d')
-        hat_frame.pack(pady=2, fill=X)
-        
-        Label(hat_frame, text="D-Pad:", font=("Arial", 9), 
-              bg='#2d4a2d', fg='#aaffaa').pack(side=LEFT, padx=5)
-        
-        self.hat_label = Label(hat_frame, text="(0, 0)", font=("Courier", 10),
-                              bg='#1a2a1a', fg='#00ff00', width=10)
-        self.hat_label.pack(side=LEFT, padx=5)
-        
-        # Start update loop
-        self.update_sending_display()
-    
-    def update_sending_display(self):
-        """Update the sending data display"""
-        try:
-            # Get current data based on mode
-            if self.joystick_connected and self.joystick:
-                pygame.event.pump()
-                axes = [round(self.joystick.get_axis(i), 2) for i in range(min(6, self.joystick.get_numaxes()))]
-                buttons = [self.joystick.get_button(i) for i in range(min(12, self.joystick.get_numbuttons()))]
-                hats = [self.joystick.get_hat(0)] if self.joystick.get_numhats() > 0 else [(0, 0)]
-            elif self.keyboard_enabled:
-                axes = self.keyboard_axes[:6]
-                buttons = self.keyboard_buttons[:12]
-                hats = self.keyboard_hats
-            else:
-                axes = [0.0] * 6
-                buttons = [0] * 12
-                hats = [(0, 0)]
-            
-            # Pad arrays if needed
-            while len(axes) < 6:
-                axes.append(0.0)
-            while len(buttons) < 12:
-                buttons.append(0)
-            
-            # Update axes labels
-            axes_names = ["X", "Y", "RX", "RY", "LT", "RT"]
-            for i, lbl in enumerate(self.axes_labels):
-                val = axes[i] if i < len(axes) else 0.0
-                lbl.config(text=f"{axes_names[i]}:{val:+.1f}")
-                if abs(val) > 0.1:
-                    lbl.config(bg='#2d5a2d', fg='#44ff44')
-                else:
-                    lbl.config(bg='#1a2a1a', fg='#00aa00')
-            
-            # Update button labels
-            for i, lbl in enumerate(self.button_labels):
-                pressed = buttons[i] if i < len(buttons) else 0
-                if pressed:
-                    lbl.config(bg='#4CAF50', fg='white')
-                else:
-                    lbl.config(bg='#333', fg='#888')
-            
-            # Update hat label
-            hat = hats[0] if hats else (0, 0)
-            self.hat_label.config(text=f"({hat[0]}, {hat[1]})")
-            if hat != (0, 0):
-                self.hat_label.config(bg='#2d5a2d', fg='#44ff44')
-            else:
-                self.hat_label.config(bg='#1a2a1a', fg='#00aa00')
-                
-        except Exception as e:
-            pass
-        
-        # Schedule next update
-        if self.running:
-            self.root.after(50, self.update_sending_display)
+
     
     def toggle_joystick(self):
         """Toggle joystick"""
