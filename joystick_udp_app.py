@@ -741,24 +741,84 @@ class JoystickUDPApp:
             self.log("✓ UDP disconnected")
     
     def read_joystick(self):
-        """Read joystick"""
+        """Read joystick - only send on significant changes"""
+        # Store previous state to detect changes
+        prev_axes = None
+        prev_buttons = None
+        prev_hats = None
+        AXIS_THRESHOLD = 0.01  # Ignore small drift/noise (increased for analog triggers)
+        DEADZONE = 0.15  # Deadzone for stick/trigger center position
+        
         while self.joystick_connected and self.running:
             try:
                 pygame.event.pump()
                 
-                data = {
-                    'axes': [round(self.joystick.get_axis(i), 3) 
-                            for i in range(self.joystick.get_numaxes())],
-                    'buttons': [self.joystick.get_button(i) 
-                               for i in range(self.joystick.get_numbuttons())],
-                    'hats': [self.joystick.get_hat(i) 
-                            for i in range(self.joystick.get_numhats())]
-                }
+                # Get current state with deadzone applied
+                raw_axes = [self.joystick.get_axis(i) for i in range(self.joystick.get_numaxes())]
                 
-                if self.ethernet_connected and self.send_socket:
+                # Apply deadzone to filter noise
+                axes = []
+                for i, val in enumerate(raw_axes):
+                    # For triggers (usually axes 4,5), they rest at -1.0, so handle differently
+                    if i >= 4:  # Triggers
+                        # Normalize trigger from [-1, 1] to [0, 1] and apply deadzone
+                        normalized = (val + 1.0) / 2.0  # Now 0 = not pressed, 1 = fully pressed
+                        if normalized < DEADZONE:
+                            axes.append(0.0)
+                        else:
+                            axes.append(round(normalized, 2))
+                    else:  # Regular sticks
+                        if abs(val) < DEADZONE:
+                            axes.append(0.0)
+                        else:
+                            axes.append(round(val, 2))
+                
+                buttons = [self.joystick.get_button(i) 
+                          for i in range(self.joystick.get_numbuttons())]
+                hats = [self.joystick.get_hat(i) 
+                       for i in range(self.joystick.get_numhats())]
+                
+                # Check if there's a significant change
+                should_send = False
+                
+                # First time - always send
+                if prev_axes is None:
+                    should_send = True
+                else:
+                    # Check buttons changed
+                    if buttons != prev_buttons:
+                        should_send = True
+                    
+                    # Check hats/dpad changed
+                    if hats != prev_hats:
+                        should_send = True
+                    
+                    # Check axes changed significantly (beyond threshold)
+                    for i, (curr, prev) in enumerate(zip(axes, prev_axes)):
+                        if abs(curr - prev) > AXIS_THRESHOLD:
+                            should_send = True
+                            break
+                
+                # Send only if changed
+                if should_send and self.ethernet_connected and self.send_socket:
+                    data = {
+                        'axes': axes,
+                        'buttons': buttons,
+                        'hats': hats
+                    }
                     json_data = json.dumps(data)
                     self.send_socket.sendto(json_data.encode(),
                                            (self.udp_send_ip, self.udp_send_port))
+                    
+                    # Update previous state
+                    prev_axes = axes.copy()
+                    prev_buttons = buttons.copy()
+                    prev_hats = hats.copy()
+                elif prev_axes is None:
+                    # Initialize previous state even if not connected
+                    prev_axes = axes.copy()
+                    prev_buttons = buttons.copy()
+                    prev_hats = hats.copy()
                 
                 time.sleep(0.02)
             except Exception as e:
