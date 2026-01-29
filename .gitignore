@@ -1,0 +1,16 @@
+# Python
+__pycache__/
+*.pyc
+
+# PyInstaller (Build Artifacts)
+build/
+dist/
+*.spec
+
+# VS Code
+.vscode/
+
+# Environment
+.env
+venv/
+env/

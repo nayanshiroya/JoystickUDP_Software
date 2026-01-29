@@ -8,21 +8,18 @@ from tkinter import *
 from tkinter import ttk, scrolledtext, messagebox
 import json
 import queue
-try:
-    from pynput import keyboard as pynput_keyboard
-except:
-    pynput_keyboard = None
+
 
 class JoystickUDPApp:
     def __init__(self, root):
         self.root = root
-        self.root.title("Joystick/Keyboard to UDP Converter + Camera")
+        self.root.title("Joystick UDP Controller + Camera")
         self.root.geometry("950x800")
         self.root.configure(bg='#2b2b2b')
         
         # Connection states
         self.joystick_connected = False
-        self.keyboard_enabled = False
+
         self.ethernet_connected = False
         self.video_screen_enabled = False
         self.debug_screen_enabled = False
@@ -42,22 +39,15 @@ class JoystickUDPApp:
         pygame.init()
         pygame.joystick.init()
         
-        # Camera
-        self.camera = None
-        self.camera_thread = None
+
         
-        # Keyboard control
-        self.keyboard_axes = [0.0] * 6
-        self.keyboard_buttons = [0] * 12
-        self.keyboard_hats = [(0, 0)]
-        self.keyboard_listener = None
-        self.pressed_keys = set()
+
         
         # Threading control
         self.running = True
         self.receive_thread = None
         self.joystick_thread = None
-        self.keyboard_send_thread = None
+
         
         # Thread-safe queues
         self.video_queue = queue.Queue(maxsize=2)
@@ -77,19 +67,19 @@ class JoystickUDPApp:
     def setup_ui(self):
         """Setup UI"""
         # Title
-        title = Label(self.root, text="Joystick/Keyboard + Camera Control", 
+        title = Label(self.root, text="Joystick + Camera Control", 
                      font=("Arial", 18, "bold"), bg='#2b2b2b', fg='white')
-        title.pack(pady=10)
+        title.pack(pady=5)
         
         # Control Mode
         mode_frame = Frame(self.root, bg='#3b3b3b', relief=RAISED, bd=2)
-        mode_frame.pack(pady=5, padx=20, fill=X)
+        mode_frame.pack(pady=2, padx=10, fill=X)
         
-        Label(mode_frame, text="Input Control", font=("Arial", 13, "bold"), 
-              bg='#3b3b3b', fg='white').pack(pady=5)
+        Label(mode_frame, text="Input Control", font=("Arial", 12, "bold"), 
+              bg='#3b3b3b', fg='white').pack(pady=2)
         
         btn_row1 = Frame(mode_frame, bg='#3b3b3b')
-        btn_row1.pack(pady=5)
+        btn_row1.pack(pady=2)
         
         self.usb_button = Button(btn_row1, text="Joystick (Priority)", 
                                  command=self.toggle_joystick,
@@ -101,52 +91,20 @@ class JoystickUDPApp:
                                bg='#3b3b3b', fg='#ff4444', font=("Arial", 9))
         self.usb_status.pack(side=LEFT, padx=5)
         
-        btn_row2 = Frame(mode_frame, bg='#3b3b3b')
-        btn_row2.pack(pady=5)
-        
-        if pynput_keyboard:
-            self.keyboard_button = Button(btn_row2, text="Keyboard (Backup)", 
-                                    command=self.toggle_keyboard,
-                                    bg='#FF5722', fg='white', font=("Arial", 10),
-                                    width=18, height=2)
-            self.keyboard_button.pack(side=LEFT, padx=5)
-            
-            self.keyboard_status = Label(btn_row2, text="OFF", 
-                                   bg='#3b3b3b', fg='#ff4444', font=("Arial", 9))
-            self.keyboard_status.pack(side=LEFT, padx=5)
-        
-        # Camera
-        camera_frame = Frame(self.root, bg='#3b3b3b', relief=RAISED, bd=2)
-        camera_frame.pack(pady=5, padx=20, fill=X)
-        
-        Label(camera_frame, text="Camera (Send Your Video)", font=("Arial", 13, "bold"),
-              bg='#3b3b3b', fg='white').pack(pady=5)
-        
-        btn_row3 = Frame(camera_frame, bg='#3b3b3b')
-        btn_row3.pack(pady=5)
-        
-        self.camera_button = Button(btn_row3, text="Start PC Camera", 
-                                    command=self.toggle_camera,
-                                    bg='#E91E63', fg='white', font=("Arial", 10),
-                                    width=18, height=2)
-        self.camera_button.pack(side=LEFT, padx=5)
-        
-        self.camera_status = Label(btn_row3, text="OFF", 
-                                   bg='#3b3b3b', fg='#ff4444', font=("Arial", 9))
-        self.camera_status.pack(side=LEFT, padx=5)
-        
+
+
         # Network
         conn_frame = Frame(self.root, bg='#3b3b3b', relief=RAISED, bd=2)
-        conn_frame.pack(pady=5, padx=20, fill=X)
+        conn_frame.pack(pady=2, padx=10, fill=X)
         
-        Label(conn_frame, text="Network", font=("Arial", 13, "bold"),
-              bg='#3b3b3b', fg='white').pack(pady=5)
+        Label(conn_frame, text="Network", font=("Arial", 12, "bold"),
+              bg='#3b3b3b', fg='white').pack(pady=2)
         
         self.eth_button = Button(conn_frame, text="Connect UDP", 
                                 command=self.toggle_ethernet,
-                                bg='#2196F3', fg='white', font=("Arial", 11),
-                                width=20, height=2)
-        self.eth_button.pack(pady=5)
+                                bg='#2196F3', fg='white', font=("Arial", 10),
+                                width=20, height=1)
+        self.eth_button.pack(pady=2)
         
         self.eth_status = Label(conn_frame, text="Disconnected", 
                                bg='#3b3b3b', fg='#ff4444', font=("Arial", 10))
@@ -211,12 +169,9 @@ class JoystickUDPApp:
                                                   font=("Courier", 8))
         self.log_text.pack(pady=3, padx=10, fill=BOTH, expand=True)
         
-        self.log("✓ Ready! Connect joystick/keyboard and ethernet")
-        if pynput_keyboard:
-            self.log("📝 Keyboard: WASD=Move, Arrows=Look, Q/E=Triggers, V=Video, D=Debug")
+        self.log("✓ Ready! Connect joystick and ethernet")
         
-        # Keyboard Indicator Panel
-        self.setup_keyboard_indicator()
+        # Sending Data Panel
         
         # Sending Data Panel
         self.setup_sending_data_panel()
@@ -260,107 +215,12 @@ class JoystickUDPApp:
         except queue.Full:
             pass
     
-    def setup_keyboard_indicator(self):
-        """Setup visual keyboard indicator panel"""
-        indicator_frame = Frame(self.root, bg='#3b3b3b', relief=RAISED, bd=2)
-        indicator_frame.pack(pady=5, padx=20, fill=X)
-        
-        Label(indicator_frame, text="Keyboard Input Indicator", font=("Arial", 11, "bold"),
-              bg='#3b3b3b', fg='white').pack(pady=3)
-        
-        # Store key labels for updating
-        self.key_indicators = {}
-        
-        # Row 1: Movement (Left Stick)
-        movement_frame = Frame(indicator_frame, bg='#3b3b3b')
-        movement_frame.pack(pady=3)
-        
-        Label(movement_frame, text="Movement:", font=("Arial", 9), 
-              bg='#3b3b3b', fg='#aaa').pack(side=LEFT, padx=5)
-        
-        for key, desc in [('W', 'Forward'), ('S', 'Backward'), ('A', 'Left'), ('D', 'Right')]:
-            lbl = Label(movement_frame, text=f" {key} ", font=("Courier", 10, "bold"),
-                       bg='#555', fg='white', relief=RAISED, bd=2, width=3)
-            lbl.pack(side=LEFT, padx=2)
-            self.key_indicators[key.lower()] = lbl
-        
-        # Row 2: Camera/Look (Right Stick)
-        look_frame = Frame(indicator_frame, bg='#3b3b3b')
-        look_frame.pack(pady=3)
-        
-        Label(look_frame, text="Camera:", font=("Arial", 9), 
-              bg='#3b3b3b', fg='#aaa').pack(side=LEFT, padx=5)
-        
-        for key, name in [('↑', 'up'), ('↓', 'down'), ('←', 'left'), ('→', 'right')]:
-            lbl = Label(look_frame, text=f" {key} ", font=("Arial", 10, "bold"),
-                       bg='#555', fg='white', relief=RAISED, bd=2, width=3)
-            lbl.pack(side=LEFT, padx=2)
-            self.key_indicators[name] = lbl
-        
-        # Row 3: Triggers
-        trigger_frame = Frame(indicator_frame, bg='#3b3b3b')
-        trigger_frame.pack(pady=3)
-        
-        Label(trigger_frame, text="Triggers:", font=("Arial", 9), 
-              bg='#3b3b3b', fg='#aaa').pack(side=LEFT, padx=5)
-        
-        for key in ['Q', 'E']:
-            lbl = Label(trigger_frame, text=f" {key} ", font=("Courier", 10, "bold"),
-                       bg='#555', fg='white', relief=RAISED, bd=2, width=3)
-            lbl.pack(side=LEFT, padx=2)
-            self.key_indicators[key.lower()] = lbl
-        
-        # Row 4: Buttons (0-9, Space, Enter)
-        button_frame = Frame(indicator_frame, bg='#3b3b3b')
-        button_frame.pack(pady=3)
-        
-        Label(button_frame, text="Buttons:", font=("Arial", 9), 
-              bg='#3b3b3b', fg='#aaa').pack(side=LEFT, padx=5)
-        
-        for i in range(10):
-            lbl = Label(button_frame, text=f" {i} ", font=("Courier", 9, "bold"),
-                       bg='#555', fg='white', relief=RAISED, bd=1, width=2)
-            lbl.pack(side=LEFT, padx=1)
-            self.key_indicators[str(i)] = lbl
-        
-        lbl_space = Label(button_frame, text=" SPC ", font=("Courier", 9, "bold"),
-                         bg='#555', fg='white', relief=RAISED, bd=1, width=4)
-        lbl_space.pack(side=LEFT, padx=2)
-        self.key_indicators['space'] = lbl_space
-        
-        lbl_enter = Label(button_frame, text=" ENT ", font=("Courier", 9, "bold"),
-                         bg='#555', fg='white', relief=RAISED, bd=1, width=4)
-        lbl_enter.pack(side=LEFT, padx=2)
-        self.key_indicators['enter'] = lbl_enter
-        
-        # Row 5: D-pad (IJKL)
-        dpad_frame = Frame(indicator_frame, bg='#3b3b3b')
-        dpad_frame.pack(pady=3)
-        
-        Label(dpad_frame, text="D-pad:", font=("Arial", 9), 
-              bg='#3b3b3b', fg='#aaa').pack(side=LEFT, padx=5)
-        
-        for key, desc in [('I', 'Up'), ('K', 'Down'), ('J', 'Left'), ('L', 'Right')]:
-            lbl = Label(dpad_frame, text=f" {key} ", font=("Courier", 10, "bold"),
-                       bg='#555', fg='white', relief=RAISED, bd=2, width=3)
-            lbl.pack(side=LEFT, padx=2)
-            self.key_indicators[key.lower()] = lbl
-    
-    def update_key_indicators(self):
-        """Update visual key indicators based on pressed keys"""
-        if not hasattr(self, 'key_indicators'):
-            return
-        
-        for key, label in self.key_indicators.items():
-            if key in self.pressed_keys:
-                label.config(bg='#4CAF50', fg='white')  # Green when pressed
-            else:
-                label.config(bg='#555', fg='white')  # Grey when not pressed
-    
+
+
     def setup_sending_data_panel(self):
         """Setup panel to show data being sent"""
         send_frame = Frame(self.root, bg='#2d4a2d', relief=RAISED, bd=2)
-        send_frame.pack(pady=5, padx=20, fill=X)
+        send_frame.pack(pady=2, padx=10, fill=X)
         
         Label(send_frame, text="📤 Sending Data (Live)", font=("Arial", 11, "bold"),
               bg='#2d4a2d', fg='#7fff7f').pack(pady=3)
@@ -465,83 +325,6 @@ class JoystickUDPApp:
         if self.running:
             self.root.after(50, self.update_sending_display)
     
-    def toggle_camera(self):
-        """Toggle PC camera"""
-        if not self.camera_enabled:
-            try:
-                self.log("Opening camera...")
-                self.camera = cv2.VideoCapture(0)
-                
-                if not self.camera.isOpened():
-                    raise Exception("Cannot open camera")
-                
-                self.camera_enabled = True
-                self.camera_button.config(text="Stop Camera", bg='#f44336')
-                self.camera_status.config(text="ACTIVE", fg='#44ff44')
-                self.log("✓ Camera started - sending video!")
-                
-                self.camera_thread = threading.Thread(target=self.send_camera_frames, daemon=True)
-                self.camera_thread.start()
-                
-            except Exception as e:
-                messagebox.showerror("Error", f"Camera failed:\n{str(e)}\n\nCheck if another app is using camera")
-                self.log(f"✗ Camera error: {str(e)}")
-                if self.camera:
-                    self.camera.release()
-                    self.camera = None
-        else:
-            self.camera_enabled = False
-            if self.camera:
-                self.camera.release()
-                self.camera = None
-            self.camera_button.config(text="Start PC Camera", bg='#E91E63')
-            self.camera_status.config(text="OFF", fg='#ff4444')
-            self.log("✓ Camera stopped")
-    
-    def send_camera_frames(self):
-        """Capture and send camera frames"""
-        frame_count = 0
-        while self.camera_enabled and self.running:
-            try:
-                if not self.ethernet_connected or not self.send_socket:
-                    time.sleep(0.1)
-                    continue
-                
-                ret, frame = self.camera.read()
-                if not ret:
-                    continue
-                
-                # Resize to 640x480
-                frame = cv2.resize(frame, (640, 480))
-                
-                # Add timestamp
-                cv2.putText(frame, f"PC Camera - {time.strftime('%H:%M:%S')}", (10, 30),
-                           cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 0), 2)
-                
-                # Encode as JPEG
-                _, buffer = cv2.imencode('.jpg', frame, [cv2.IMWRITE_JPEG_QUALITY, 70])
-                video_data = b'VID:' + buffer.tobytes()
-                
-                # Split into chunks if too large
-                max_chunk = 60000  # Safe UDP size
-                if len(video_data) > max_chunk:
-                    # Send smaller quality
-                    _, buffer = cv2.imencode('.jpg', frame, [cv2.IMWRITE_JPEG_QUALITY, 50])
-                    video_data = b'VID:' + buffer.tobytes()
-                
-                # Send to configured IP
-                self.send_socket.sendto(video_data, (self.udp_send_ip, self.udp_send_port))
-                
-                frame_count += 1
-                if frame_count % 30 == 0:
-                    self.log(f"📹 Sent camera frame ({len(video_data)} bytes)")
-                
-                time.sleep(0.033)  # ~30 FPS
-                
-            except Exception as e:
-                self.log(f"✗ Camera send error: {str(e)}")
-                time.sleep(0.1)
-    
     def toggle_joystick(self):
         """Toggle joystick"""
         if not self.joystick_connected:
@@ -553,8 +336,7 @@ class JoystickUDPApp:
             self.joystick.init()
             self.joystick_connected = True
             
-            if self.keyboard_enabled:
-                self.toggle_keyboard()
+
             
             self.usb_button.config(text="Disconnect", bg='#f44336')
             self.usb_status.config(text="ON", fg='#44ff44')
@@ -572,134 +354,8 @@ class JoystickUDPApp:
             self.usb_status.config(text="OFF", fg='#ff4444')
             self.log("✓ Joystick disconnected")
     
-    def toggle_keyboard(self):
-        """Toggle keyboard"""
-        if not pynput_keyboard:
-            messagebox.showerror("Error", "pynput not installed!\n\npip install pynput")
-            return
-        
-        if not self.keyboard_enabled:
-            if self.joystick_connected:
-                messagebox.showwarning("Warning", "Joystick has priority!")
-                return
-            
-            self.keyboard_enabled = True
-            
-            self.keyboard_listener = pynput_keyboard.Listener(
-                on_press=self.on_key_press,
-                on_release=self.on_key_release)
-            self.keyboard_listener.start()
-            
-            # Sending is now event-based (on key press/release)
-            
-            # Disable input fields to prevent typing
-            self.ip_entry.config(state='disabled')
-            self.send_port_entry.config(state='disabled')
-            self.recv_port_entry.config(state='disabled')
-            self.root.focus_set()  # Remove focus from entries
-            
-            self.keyboard_button.config(text="Disconnect", bg='#f44336')
-            self.keyboard_status.config(text="ON", fg='#44ff44')
-            self.log("✓ Keyboard active (inputs disabled)")
-        else:
-            self.keyboard_enabled = False
-            if self.keyboard_listener:
-                self.keyboard_listener.stop()
-            
-            # Re-enable input fields
-            self.ip_entry.config(state='normal')
-            self.send_port_entry.config(state='normal')
-            self.recv_port_entry.config(state='normal')
-            
-            self.keyboard_button.config(text="Keyboard (Backup)", bg='#FF5722')
-            self.keyboard_status.config(text="OFF", fg='#ff4444')
-            self.log("✓ Keyboard off")
-    
-    def on_key_press(self, key):
-        """Key press"""
-        if not self.keyboard_enabled:
-            return
-        try:
-            if hasattr(key, 'char') and key.char:
-                self.pressed_keys.add(key.char.lower())
-            elif hasattr(key, 'name'):
-                self.pressed_keys.add(key.name)
-            self.update_keyboard_state()
-        except:
-            pass
-    
-    def on_key_release(self, key):
-        """Key release"""
-        if not self.keyboard_enabled:
-            return
-        try:
-            if hasattr(key, 'char') and key.char:
-                self.pressed_keys.discard(key.char.lower())
-            elif hasattr(key, 'name'):
-                self.pressed_keys.discard(key.name)
-            self.update_keyboard_state()
-        except:
-            pass
-    
-    def update_keyboard_state(self):
-        """Update keyboard state"""
-        self.keyboard_axes = [0.0] * 6
-        
-        if 'w' in self.pressed_keys:
-            self.keyboard_axes[1] = -1.0
-        if 's' in self.pressed_keys:
-            self.keyboard_axes[1] = 1.0
-        if 'a' in self.pressed_keys:
-            self.keyboard_axes[0] = -1.0
-        if 'd' in self.pressed_keys:
-            self.keyboard_axes[0] = 1.0
-        
-        if 'up' in self.pressed_keys:
-            self.keyboard_axes[3] = -1.0
-        if 'down' in self.pressed_keys:
-            self.keyboard_axes[3] = 1.0
-        if 'left' in self.pressed_keys:
-            self.keyboard_axes[2] = -1.0
-        if 'right' in self.pressed_keys:
-            self.keyboard_axes[2] = 1.0
-        
-        if 'q' in self.pressed_keys:
-            self.keyboard_axes[4] = 1.0
-        if 'e' in self.pressed_keys:
-            self.keyboard_axes[5] = 1.0
-        
-        self.keyboard_buttons = [0] * 12
-        for i in range(10):
-            if str(i) in self.pressed_keys:
-                self.keyboard_buttons[i] = 1
-        
-        if 'space' in self.pressed_keys:
-            self.keyboard_buttons[10] = 1
-        if 'enter' in self.pressed_keys:
-            self.keyboard_buttons[11] = 1
-        
-        # D-pad (hats) - IJKL keys
-        hat_x = 0
-        hat_y = 0
-        if 'i' in self.pressed_keys:
-            hat_y = 1   # D-pad Up
-        if 'k' in self.pressed_keys:
-            hat_y = -1  # D-pad Down
-        if 'j' in self.pressed_keys:
-            hat_x = -1  # D-pad Left
-        if 'l' in self.pressed_keys:
-            hat_x = 1   # D-pad Right
-        self.keyboard_hats = [(hat_x, hat_y)]
-        
-        # Update visual indicators (must be done on main thread)
-        try:
-            self.root.after_idle(self.update_key_indicators)
-        except:
-            pass
-        
-        # Send data immediately on key event
-        self.send_keyboard_udp()
-    
+
+
     def toggle_ethernet(self):
         """Toggle ethernet"""
         if not self.ethernet_connected:
@@ -825,63 +481,8 @@ class JoystickUDPApp:
                 self.log(f"✗ Joystick error: {str(e)}")
                 time.sleep(0.1)
     
-    def send_keyboard_udp(self):
-        """Send keyboard data immediately on key event"""
-        try:
-            if self.ethernet_connected and self.send_socket and self.keyboard_enabled:
-                data = {
-                    'axes': self.keyboard_axes.copy(),
-                    'buttons': self.keyboard_buttons.copy(),
-                    'hats': self.keyboard_hats.copy()
-                }
-                json_data = json.dumps(data)
-                self.send_socket.sendto(json_data.encode(),
-                                       (self.udp_send_ip, self.udp_send_port))
-        except Exception as e:
-            self.log(f"✗ Keyboard send error: {str(e)}")
-    
-    def send_test_video(self):
-        """Send test video"""
-        if not self.ethernet_connected:
-            messagebox.showwarning("Warning", "Connect UDP first!")
-            return
-        
-        try:
-            frame = np.random.randint(0, 255, (480, 640, 3), dtype=np.uint8)
-            cv2.putText(frame, f"Test - {time.strftime('%H:%M:%S')}", (50, 50),
-                       cv2.FONT_HERSHEY_SIMPLEX, 1, (255, 255, 255), 2)
-            
-            _, buffer = cv2.imencode('.jpg', frame, [cv2.IMWRITE_JPEG_QUALITY, 70])
-            video_data = b'VID:' + buffer.tobytes()
-            
-            self.send_socket.sendto(video_data, ('127.0.0.1', self.udp_receive_port))
-            self.log(f"✓ Sent test video")
-        except Exception as e:
-            self.log(f"✗ Error: {str(e)}")
-    
-    def send_test_debug(self):
-        """Send test debug"""
-        if not self.ethernet_connected:
-            messagebox.showwarning("Warning", "Connect UDP first!")
-            return
-        
-        try:
-            msgs = [
-                f"Test #{int(time.time()) % 1000}",
-                f"Temp: {20 + int(time.time()) % 15}°C",
-                f"Battery: {85 + int(time.time()) % 15}%",
-                f"Status: OK",
-                f"Time: {time.strftime('%H:%M:%S')}"
-            ]
-            
-            for msg in msgs:
-                self.send_socket.sendto(msg.encode(), ('127.0.0.1', self.udp_receive_port))
-                time.sleep(0.05)
-            
-            self.log(f"✓ Sent {len(msgs)} debug messages")
-        except Exception as e:
-            self.log(f"✗ Error: {str(e)}")
-    
+
+
     def receive_udp(self):
         """Receive UDP"""
         video_buffer = b''
@@ -994,11 +595,9 @@ class JoystickUDPApp:
         if self.joystick_connected:
             self.toggle_joystick()
         
-        if self.keyboard_enabled:
-            self.toggle_keyboard()
+
         
-        if self.camera_enabled:
-            self.toggle_camera()
+
         
         if self.ethernet_connected:
             self.toggle_ethernet()
@@ -1014,11 +613,10 @@ class JoystickUDPApp:
 
 if __name__ == "__main__":
     print("="*60)
-    print("🎮 JOYSTICK/KEYBOARD + CAMERA CONTROL")
+    print("🎮 JOYSTICK + CAMERA CONTROL")
     print("="*60)
     print("Features:")
-    print("  ✓ Joystick control (priority)")
-    print("  ✓ Keyboard control (backup)")
+    print("  ✓ Joystick control")
     print("  ✓ PC Camera streaming")
     print("  ✓ Receive video/debug data")
     print("="*60 + "\n")
